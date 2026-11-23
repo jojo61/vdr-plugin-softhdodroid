@@ -1291,12 +1291,16 @@ void AlsaSetChanMap(int channels,int set) {
     }
 }
 extern int UseAudioSpdif;
-void alsaSetMixer(int channels, int passthrough) {
+void alsaSetMixer(int channels, int passthrough, int freq) {
     
   int err;
   int cardNr = 0;
   int codec = channels > 2 ? 6 : 0;
-  
+   
+  // E-AC-3 pass-through runs with 4 * 48kHz, announce it as Dolby Digital Plus 
+  if (passthrough && freq > 48000) 
+     codec = 4; 
+
   if (cardNr >= 0)
   {
     snd_mixer_t *handle = NULL;
@@ -1476,7 +1480,7 @@ static int AlsaSetup(int *freq, int *channels, int passthrough)
             usleep(50 * 1000);          // 50ms delay for alsa recovery
         }
         // Set Mixer before open
-        alsaSetMixer(*channels,passthrough);
+        alsaSetMixer(*channels,passthrough,*freq);
         // FIXME: can use multiple retries
         if (!(handle = AlsaOpenPCM(passthrough))) {
             Debug(3,"Alsa reopen failed");
@@ -1516,6 +1520,11 @@ static int AlsaSetup(int *freq, int *channels, int passthrough)
     }
     period_size = 1152;
     buffer_size = 4608;
+    if (*freq > 48000) {                // keep buffer time for E-AC-3 pass-through (192kHz) 
+        period_size *= *freq / 48000; 
+        buffer_size *= *freq / 48000; 
+    }
+    
     err = snd_pcm_hw_params_set_period_size_near(AlsaPCMHandle, hw_params, &period_size, NULL);
     if (err < 0) {
         Error(_("audio: snd_pcm_hw_params period failed: %s\n"), snd_strerror(err));
