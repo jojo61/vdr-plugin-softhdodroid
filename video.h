@@ -296,10 +296,10 @@ extern void VideoSetHdr2Sdr(int);
 extern void VideoSetSharpen(int[]);
 
 /// Set cut top and bottom.
-extern void VideoSetCutTopBottom(int[]);
+extern void VideoSetCutTopBottom(int[VideoResolutionMax]);
 
 /// Set cut left and right.
-extern void VideoSetCutLeftRight(int[]);
+extern void VideoSetCutLeftRight(int[VideoResolutionMax]);
 
 /// Set studio levels.
 extern void VideoSetStudioLevels(int);

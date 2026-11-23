@@ -59,7 +59,7 @@ extern "C"
 /// vdr-plugin version number.
 /// Makefile extracts the version number for generating the file name
 /// for the distribution archive.
-static const char *const VERSION = "5.35"
+static const char *const VERSION = "5.36"
 #ifdef GIT_REV
     "-GIT-" GIT_REV
 #endif
@@ -3327,9 +3327,9 @@ bool cPluginSoftHdDevice::Service(const char *id, void *data)
 static const char *SVDRPHelpText[] = {
     "SUSP\n" "\040   Suspend plugin.\n\n" "    The plugin is suspended to save energie. Depending on the setup\n"
         "    'softhddevice.Suspend.Close = 0' only the video and audio output\n"
-        "    is stopped or with 'softhddevice.Suspend.Close = 1' the video\n" "    and audio devices are closed.\n"
+        "    is stopped or with 'softhddevice.Suspend.Close = 1' the video\n" "    and audio devices are closed.\n",
     "RESU\n" "\040   Resume plugin.\n\n" "    Resume the suspended plugin. The plugin could be suspended by\n"
-        "    the command line option '-s' or by a previous SUSP command.\n"
+        "    the command line option '-s' or by a previous SUSP command.\n",
     "DETA\n" "\040   Detach plugin.\n\n" "    The plugin will be detached from the audio, video and DVB\n"
         "    devices.  Other programs or plugins can use them now.\n",
     "ATTA <-d display> <-a audio> <-p pass>\n" "    Attach plugin.\n\n"
@@ -3343,7 +3343,7 @@ static const char *SVDRPHelpText[] = {
     "HOTK key\n" "    Execute hotkey.\n\n" "    key is the hotkey number, following are supported:\n"
         "    10: disable audio pass-through\n" "    11: enable audio pass-through\n"
         "    12: toggle audio pass-through\n" "    13: decrease audio delay by 10ms\n"
-        "    14: increase audio delay by 10ms\n" "    15: toggle ac3 mixdown\n"
+        "    14: increase audio delay by 10ms\n" "    15: toggle ac3 mixdown\n",
     "STAT\n" "\040   Display SuspendMode of the plugin.\n\n" "    reply code is 910 + SuspendMode\n"
         "    SUSPEND_EXTERNAL == -1  (909)\n" "    NOT_SUSPENDED    ==  0  (910)\n"
         "    SUSPEND_NORMAL   ==  1  (911)\n" "    SUSPEND_DETACHED ==  2  (912)\n",

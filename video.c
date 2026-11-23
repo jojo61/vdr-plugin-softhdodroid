@@ -619,11 +619,6 @@ bool aml_support_dolby_vision()
 }
 
 
-/// Grab screen raw.
- uint8_t *VideoGrabService(int *size, int *width, int *height) {
-	 return VideoGrab(size,width,height,0);
- };
-
 
 #define ION_IOC_MESON_PHYS_ADDR             8
 
@@ -734,19 +729,65 @@ uint8_t GrabVideo(char *base, int width, int height) {
 		return false;
 	}
 
-	if (stride / 4 != width) {     // we need to shift it together
-		char *dst = base + width;
-		char *src = base + stride  ;
+	if (stride != width * 4) {     // we need to shift it together
+		char *dst = base + width * 4;
+		char *src = base + stride;
 		for (int i=1; i < height ;i++) {
-			memcpy(dst,src,width);
-			dst += width;
-			src += stride / 4;
+			memmove(dst,src,width * 4);
+			dst += width * 4;
+			src += stride;
 		}
 
 	}
 	// For now we always close the device now and again
-
 	return true;
+}
+
+///
+/// Grab screen raw (for the atmo grab service).
+///
+/// Returns the video plane only (without OSD) as B8G8R8A8,
+/// scaled by the hardware to the requested size.
+///
+/// @param size[out]        size of allocated image
+/// @param width[in,out]    requested width, <= -64 for atmo v1.0 (analyse size)
+/// @param height[in,out]   requested height (atmo v1.0: clipped overscan, ignored)
+///
+uint8_t *VideoGrabService(int *size, int *width, int *height)
+{
+	int w, h;
+	char *base;
+
+	if (!isOpen || !size || !width || !height || OsdWidth <= 0 || OsdHeight <= 0) {
+		return NULL;
+	}
+
+	if (*width <= -64) {           // atmo v1.0 request, keep aspect ratio
+		w = -*width;
+		h = (w * OsdHeight) / OsdWidth;
+	} else {
+		w = (*width > 0 && *width < OsdWidth) ? *width : OsdWidth;
+		h = (*height > 0 && *height < OsdHeight) ? *height : OsdHeight;
+	}
+
+	// GrabVideo reads lines with 16 pixel aligned stride
+	base = malloc(ALIGN(w, 16) * 4 * h);
+
+	if (!base) {
+		Debug(3,"video: out of memory\n");
+		return NULL;
+	}
+
+	if (!GrabVideo(base, w, h)) {
+		free(base);
+		return NULL;
+	}
+
+	*size = w * h * 4;
+	*width = w;
+	*height = h;
+
+	return (uint8_t*)base;
 }
 
 static int scan_str(const char* buf, const char* pattern)
@@ -840,7 +881,7 @@ uint8_t *OdroidVideoGrab(int *ret_size, int *ret_width, int *ret_height, int mit
 
         size = width * height * sizeof(uint32_t);
 
-        base = malloc(size);
+        base = malloc(ALIGN(width, 16) * height * sizeof(uint32_t));   // GrabVideo uses aligned stride
 
         if (!base) {
             Debug(3,"video/cuvid: out of memory\n");
