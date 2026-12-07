@@ -37,6 +37,7 @@
 #include "softhddev.h"
 #include "softhddevice.h"
 #include "softhddevice_service.h"
+#include "zapcache_service.h"
 
 #ifdef USE_OPENGLOSD
 #include "openglosd.h"
@@ -59,7 +60,7 @@ extern "C"
 /// vdr-plugin version number.
 /// Makefile extracts the version number for generating the file name
 /// for the distribution archive.
-static const char *const VERSION = "5.36"
+static const char *const VERSION = "5.37"
 #ifdef GIT_REV
     "-GIT-" GIT_REV
 #endif
@@ -171,6 +172,8 @@ static volatile int DoMakePrimary;      ///< switch primary device to this
 #define SUSPEND_NORMAL      1           ///< normal suspend mode
 #define SUSPEND_DETACHED    2           ///< detached suspend mode
        signed char SuspendMode;         ///< suspend mode
+
+static ZapCacheService_v1_0 ZapCache;   ///< service of the zapcache plugin
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2241,6 +2244,7 @@ class cSoftHdDevice:public cDevice
     virtual void GetOsdSize(int &, int &, double &);
     virtual int PlayVideo(const uchar *, int);
     virtual int PlayAudio(const uchar *, int, uchar);
+    virtual int PlayTs(const uchar *, int, bool = false);
 #ifdef USE_TS_VIDEO
     virtual int PlayTsVideo(const uchar *, int);
 #endif
@@ -2267,6 +2271,9 @@ class cSoftHdDevice:public cDevice
 
   protected:
     virtual void MakePrimaryDevice(bool);
+
+  private:
+    static int PlayBufferedTs(void *, const uchar *, int);
 
   public:
      int MySpeed;
@@ -2680,6 +2687,41 @@ int cSoftHdDevice::PlayVideo(const uchar * data, int length)
     return::PlayVideo(data, length);
 }
 
+/**
+**  Play TS packets.
+**
+**  A channel switch to a channel of the zapcache plugin starts with its
+**  buffered packets since an I-frame (see zapcache_service.h).
+**
+**  @param data ts data buffer
+**  @param length   ts data length
+**  @param videoOnly    only play the video
+*/
+int cSoftHdDevice::PlayTs(const uchar * data, int length, bool videoOnly)
+{
+    if (ZapCache.SpliceArmed && ZapCache.SpliceArmed() && data && length >= TS_SIZE) {
+        // the audio starts, when its buffer is filled (see AudioSetup())
+        int threshold = (ConfigAudioBufferTime ? ConfigAudioBufferTime : 336) +
+            (ConfigVideoAudioDelay > 0 ? ConfigVideoAudioDelay : 0);
+
+        ZapCache.Splice(data, threshold, PlayBufferedTs, this);
+    }
+
+    return cDevice::PlayTs(data, length, videoOnly);
+}
+
+/**
+**  Play a buffered TS packet of the zapcache plugin.
+**
+**  @param context  the device
+**  @param packet   ts packet
+**  @param size ts packet size
+*/
+int cSoftHdDevice::PlayBufferedTs(void *context, const uchar * packet, int size)
+{
+    return static_cast < cSoftHdDevice * >(context)->cDevice::PlayTs(packet, size);
+}
+
 #ifdef USE_TS_VIDEO
 
 /**
@@ -2790,6 +2832,7 @@ class cPluginSoftHdDevice:public cPlugin
     virtual bool Start(void);
     virtual void Stop(void);
     virtual void Housekeeping(void);
+    virtual void MainThreadHook(void);
     virtual const char *MainMenuEntry(void);
     virtual cOsdObject *MainMenuAction(void);
     virtual cMenuSetupPage *SetupMenu(void);
@@ -2898,6 +2941,10 @@ bool cPluginSoftHdDevice::Start(void)
 
     // csoft = new cSoftRemote;
 
+    if (cPluginManager::CallFirstService(ZAPCACHE_SERVICE_V1_0, &ZapCache)) {
+        isyslog("[softhddev] using the zapcache plugin");
+    }
+
     switch (::Start()) {
         case 1:
             //cControl::Launch(new cSoftHdControl);
@@ -2953,6 +3000,17 @@ void cPluginSoftHdDevice::Housekeeping(void)
     }
 
     ::Housekeeping();
+}
+
+/**
+**  Main thread hook, periodic called from main thread.
+*/
+void cPluginSoftHdDevice::MainThreadHook(void)
+{
+    // the zapcache plugin uses the free devices, while the live view is shown
+    if (ZapCache.SetOutputAvailable) {
+        ZapCache.SetOutputAvailable(SuspendMode == NOT_SUSPENDED && !PipReceiver);
+    }
 }
 
 /**
